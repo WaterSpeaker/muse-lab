@@ -1,0 +1,528 @@
+@import "tailwindcss";
+@import "../styles/tokens.css";
+
+/* Fonts served from /public/fonts — do NOT import large TTFs via relative
+   src/ paths (webpack will embed ~30MB and break page fetch). */
+
+/* English — TWK Lausanne */
+@font-face {
+  font-family: "TWK Lausanne";
+  src: url("/fonts/twk-lausanne/TWKLausanne-200.woff2") format("woff2");
+  font-weight: 200;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "TWK Lausanne";
+  src: url("/fonts/twk-lausanne/TWKLausanne-350.woff2") format("woff2");
+  font-weight: 350;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "TWK Lausanne";
+  src: url("/fonts/twk-lausanne/TWKLausanne-350.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "TWK Lausanne";
+  src: url("/fonts/twk-lausanne/TWKLausanne-550.woff2") format("woff2");
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "TWK Lausanne";
+  src: url("/fonts/twk-lausanne/TWKLausanne-550.woff2") format("woff2");
+  font-weight: 550;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "TWK Lausanne";
+  src: url("/fonts/twk-lausanne/TWKLausanne-550.woff2") format("woff2");
+  font-weight: 600;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "TWK Lausanne";
+  src: url("/fonts/twk-lausanne/TWKLausanne-550.woff2") format("woff2");
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+/* Chinese — 思源黑体 / Source Han Sans CN（优先本机，其次 public 静态文件） */
+@font-face {
+  font-family: "Source Han Sans CN";
+  src:
+    local("Source Han Sans CN"),
+    local("SourceHanSansCN-Regular"),
+    url("/fonts/source-han-sans/SourceHanSansCN-Regular.ttf") format("truetype");
+  font-weight: 350;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Source Han Sans CN";
+  src:
+    local("Source Han Sans CN"),
+    local("SourceHanSansCN-Regular"),
+    url("/fonts/source-han-sans/SourceHanSansCN-Regular.ttf") format("truetype");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Source Han Sans CN";
+  src:
+    local("Source Han Sans CN Medium"),
+    local("SourceHanSansCN-Medium"),
+    url("/fonts/source-han-sans/SourceHanSansCN-Medium.ttf") format("truetype");
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Source Han Sans CN";
+  src:
+    local("Source Han Sans CN Medium"),
+    local("SourceHanSansCN-Medium"),
+    url("/fonts/source-han-sans/SourceHanSansCN-Medium.ttf") format("truetype");
+  font-weight: 550;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Source Han Sans CN";
+  src:
+    local("Source Han Sans CN Bold"),
+    local("SourceHanSansCN-Bold"),
+    url("/fonts/source-han-sans/SourceHanSansCN-Bold.ttf") format("truetype");
+  font-weight: 600;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Source Han Sans CN";
+  src:
+    local("Source Han Sans CN Bold"),
+    local("SourceHanSansCN-Bold"),
+    url("/fonts/source-han-sans/SourceHanSansCN-Bold.ttf") format("truetype");
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+:root {
+  --font-ui-sans: "TWK Lausanne";
+  --font-cjk-sans: "Source Han Sans CN";
+  --font-stack: "TWK Lausanne", "Source Han Sans CN", "PingFang SC", sans-serif;
+}
+
+@theme inline {
+  /* English: TWK Lausanne; Chinese: Source Han Sans CN */
+  --font-display: var(--font-ui-sans), var(--font-cjk-sans), sans-serif;
+  --font-ui: var(--font-ui-sans), var(--font-cjk-sans), sans-serif;
+  --font-body: var(--font-ui-sans), var(--font-cjk-sans), sans-serif;
+
+  --color-bone-white: #fafffa;
+  --color-press-black: #121613;
+  --color-typesetter-ink: #000000;
+  --color-slate-verdant: #232924;
+  --color-newsprint-gray: #516254;
+  --color-muted-sage: #c8d2c8;
+  --color-highlighter-green: #2bee4b;
+  --color-shadow-moss: #93b799;
+  --color-echo-green: #c4e4c9;
+  --color-canvas: #121613;
+  --color-ink: #fafffa;
+  --color-muted: #c8d2c8;
+  --color-accent: #2bee4b;
+  --color-danger: #ff8f7a;
+
+  --radius-button: 5px;
+  --radius-ghost: 10px;
+  --radius-image: 14px;
+
+  --shadow-cta: 1px 8px 20px 0 rgba(16, 94, 29, 0.45);
+
+  --spacing-element: 1.25rem;
+  --spacing-section: 5rem;
+  --max-width-page: 87.5rem;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  min-height: 100%;
+}
+
+body {
+  color: var(--color-ink);
+  font-family: var(--font-stack);
+  font-size: var(--text-body);
+  font-weight: 350;
+  line-height: var(--leading-body);
+  background: var(--color-canvas);
+  overflow-x: hidden;
+}
+
+::selection {
+  background: color-mix(in srgb, var(--color-highlighter-green) 45%, transparent);
+  color: var(--color-typesetter-ink);
+}
+
+/* ——— Type utilities ——— */
+.label-micro {
+  font-family: var(--font-stack);
+  font-size: var(--text-caption);
+  font-weight: 550;
+  letter-spacing: var(--tracking-micro);
+  text-transform: uppercase;
+  line-height: 1.1;
+}
+
+.type-display {
+  font-family: var(--font-stack);
+  font-weight: 550;
+  line-height: var(--leading-tight);
+  letter-spacing: var(--tracking-display);
+  color: var(--color-ink);
+}
+
+.type-heading {
+  font-family: var(--font-stack);
+  font-weight: 550;
+  line-height: 1;
+  letter-spacing: var(--tracking-display);
+  color: var(--color-ink);
+}
+
+.type-body {
+  font-family: var(--font-stack);
+  font-size: var(--text-body);
+  font-weight: 350;
+  line-height: var(--leading-body);
+  letter-spacing: var(--tracking-mid);
+  color: var(--color-ink);
+}
+
+.type-muted {
+  color: var(--color-muted);
+  font-size: var(--text-body-sm);
+  line-height: 1.45;
+}
+
+/* ——— Layout ——— */
+.page-shell {
+  width: 100%;
+  max-width: var(--page-max-width);
+  margin-inline: auto;
+  padding-inline: var(--space-element);
+}
+
+.section-gap {
+  margin-block: var(--space-section);
+}
+
+.hairline {
+  border: 1px solid var(--color-border);
+}
+
+.hairline-strong {
+  border: 1px solid var(--color-border-strong);
+}
+
+/* ——— Buttons ——— */
+.btn-primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  background: var(--color-highlighter-green);
+  color: var(--color-typesetter-ink);
+  font-family: var(--font-stack);
+  font-size: var(--text-caption);
+  font-weight: 550;
+  letter-spacing: var(--tracking-micro);
+  text-transform: uppercase;
+  line-height: 1.1;
+  padding: 20px 30px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-button);
+  box-shadow: var(--shadow-cta);
+  cursor: pointer;
+  transition:
+    transform 0.2s ease,
+    filter 0.2s ease,
+    box-shadow 0.2s ease;
+}
+
+.btn-primary:hover:not(:disabled) {
+  transform: translateY(-1px);
+  filter: brightness(1.03);
+  box-shadow: 1px 10px 24px 0 rgba(16, 94, 29, 0.5);
+}
+
+.btn-primary:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+  box-shadow: none;
+}
+
+.btn-ghost {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  background: transparent;
+  color: var(--color-ink);
+  font-family: var(--font-stack);
+  font-size: var(--text-caption);
+  font-weight: 550;
+  letter-spacing: var(--tracking-micro);
+  text-transform: uppercase;
+  line-height: 1.1;
+  padding: 20px 30px;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-button);
+  cursor: pointer;
+  box-shadow: none;
+  transition:
+    border-color 0.2s ease,
+    background 0.2s ease,
+    color 0.2s ease;
+}
+
+.btn-ghost:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--color-highlighter-green) 10%, transparent);
+  border-color: var(--color-highlighter-green);
+}
+
+.btn-ghost:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+/* Quiz prev/next: identical outer size */
+.btn-quiz-nav {
+  min-width: 11rem;
+  min-height: 3.25rem;
+  box-sizing: border-box;
+}
+
+.btn-ghost-inverse {
+  color: var(--color-ink);
+  border-color: var(--color-border-strong);
+}
+
+.btn-ghost-inverse:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--color-highlighter-green) 10%, transparent);
+  border-color: var(--color-highlighter-green);
+  color: var(--color-ink);
+}
+
+/* ——— Interactive rows / cards (flat) ——— */
+.option-chip {
+  border: 1px solid var(--color-border);
+  background: transparent;
+  color: var(--color-ink);
+  border-radius: var(--radius-ghost);
+  box-shadow: none;
+  cursor: pointer;
+  transition:
+    border-color 0.2s ease,
+    background 0.2s ease;
+}
+
+.option-chip:hover {
+  border-color: color-mix(in srgb, var(--color-highlighter-green) 55%, var(--color-border-strong));
+  background: color-mix(in srgb, var(--color-highlighter-green) 6%, transparent);
+}
+
+.option-chip[data-selected="true"] {
+  border-color: var(--color-highlighter-green);
+  background: color-mix(in srgb, var(--color-highlighter-green) 12%, transparent);
+  box-shadow: none;
+}
+
+.idea-row {
+  border: 1px solid var(--color-border);
+  background: transparent;
+  border-radius: var(--radius-image);
+  box-shadow: none;
+  cursor: pointer;
+  transition:
+    border-color 0.2s ease,
+    background 0.2s ease;
+}
+
+.idea-row:hover {
+  border-color: color-mix(in srgb, var(--color-highlighter-green) 50%, var(--color-border-strong));
+  background: color-mix(in srgb, var(--color-highlighter-green) 5%, transparent);
+}
+
+.idea-row:focus-visible {
+  outline: 2px solid var(--color-highlighter-green);
+  outline-offset: 2px;
+}
+
+.field-input {
+  width: 100%;
+  border: 1px solid var(--color-border);
+  background: transparent;
+  color: var(--color-ink);
+  border-radius: var(--radius-ghost);
+  padding: 14px 16px;
+  font-size: var(--text-body-sm);
+  font-family: inherit;
+  outline: none;
+  box-shadow: none;
+  resize: vertical;
+}
+
+.field-input::placeholder {
+  color: color-mix(in srgb, var(--color-newsprint-gray) 70%, transparent);
+}
+
+.field-input:focus {
+  border-color: var(--color-highlighter-green);
+}
+
+/* ——— Brief panel ——— */
+.brief-panel {
+  background: var(--color-slate-verdant);
+  color: var(--color-ink);
+  border: 1px solid var(--color-border);
+  box-shadow: none;
+}
+
+.brief-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2rem;
+  height: 2rem;
+  margin-top: 0.125rem;
+  padding: 0;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--color-muted);
+  font-size: 1.35rem;
+  font-weight: 400;
+  line-height: 1;
+  cursor: pointer;
+  transition:
+    color 0.2s ease,
+    background 0.2s ease;
+}
+
+.brief-close:hover {
+  color: var(--color-ink);
+  background: color-mix(in srgb, var(--color-bone-white) 8%, transparent);
+}
+
+.brief-progress-track {
+  background: color-mix(in srgb, var(--color-bone-white) 12%, transparent);
+}
+
+.brief-progress-bar {
+  background: var(--color-highlighter-green);
+  transition: width 0.25s ease-out;
+  box-shadow: none;
+}
+
+@keyframes brief-shimmer {
+  0% {
+    background-position: 100% 0;
+  }
+  100% {
+    background-position: -100% 0;
+  }
+}
+
+.brief-skeleton {
+  background: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--color-bone-white) 6%, transparent) 0%,
+    color-mix(in srgb, var(--color-highlighter-green) 14%, transparent) 45%,
+    color-mix(in srgb, var(--color-bone-white) 6%, transparent) 90%
+  );
+  background-size: 200% 100%;
+  animation: brief-shimmer 1.4s ease-in-out infinite;
+}
+
+/* ——— Surfaces ———
+ * Dark theme: canvas is Press Black; raised blocks use Slate Verdant.
+ * Do NOT fill large regions with Highlighter Green.
+ */
+.surface-dark {
+  background: var(--color-surface-dark);
+  color: var(--color-ink);
+  border: 1px solid var(--color-border);
+}
+
+/* Deprecated: large green flat fills violate accent usage rule */
+.accent-band {
+  background: var(--color-surface-dark);
+  color: var(--color-ink);
+}
+
+.img-editorial {
+  border-radius: var(--radius-image);
+  filter: var(--filter-editorial);
+}
+
+/* ——— Motion ——— */
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.anim-rise {
+  animation: rise 0.65s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.anim-rise-delay-1 {
+  animation-delay: 0.08s;
+}
+
+.anim-rise-delay-2 {
+  animation-delay: 0.16s;
+}
+
+.anim-rise-delay-3 {
+  animation-delay: 0.24s;
+}
+
+.brand-underline {
+  box-decoration-break: clone;
+  border-bottom: 2px solid var(--color-highlighter-green);
+  padding-bottom: 1px;
+}

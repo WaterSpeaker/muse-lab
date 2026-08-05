@@ -1,0 +1,79 @@
+/* Refero: Home / New Form — design tokens → theme layer
+ *
+ * Accent usage rule (project override):
+ * Highlighter Green (#2bee4b) may ONLY be used for small-area
+ * highlights (underlines, progress fills, focus rings, selected
+ * hairlines) or the primary action button. Never use it as a
+ * large flat color field / full-bleed band / big surface fill.
+ *
+ * Theme: dark canvas (#121613). Text / hairlines invert to bone / sage.
+ */
+:root {
+  /* Color — Brand / Accent — small highlight + primary CTA only */
+  --color-highlighter-green: #2bee4b;
+  --color-shadow-moss: #93b799;
+  --color-echo-green: #c4e4c9;
+
+  /* Color — Neutrals (palette stays named; semantics flip for dark UI) */
+  --color-bone-white: #fafffa;
+  --color-press-black: #121613;
+  --color-typesetter-ink: #000000;
+  --color-slate-verdant: #232924;
+  --color-newsprint-gray: #516254;
+  --color-muted-sage: #c8d2c8;
+
+  /* Semantic aliases — dark theme */
+  --color-canvas: var(--color-press-black);
+  --color-ink: var(--color-bone-white);
+  --color-ink-strong: var(--color-bone-white);
+  --color-muted: var(--color-muted-sage);
+  --color-muted-inverse: var(--color-newsprint-gray);
+  --color-surface-dark: var(--color-slate-verdant);
+  --color-surface-mid: var(--color-slate-verdant);
+  --color-accent: var(--color-highlighter-green);
+  --color-border: color-mix(in srgb, var(--color-bone-white) 18%, transparent);
+  --color-border-strong: color-mix(in srgb, var(--color-bone-white) 36%, transparent);
+  --color-danger: #ff8f7a;
+
+  /* Elevation — CTA only */
+  --shadow-cta: 1px 8px 20px 0 rgba(16, 94, 29, 0.45);
+
+  /* Radius */
+  --radius-button: 5px;
+  --radius-ghost: 10px;
+  --radius-image: 14px;
+  --radius-pill: 9999px;
+
+  /* Spacing */
+  --space-element: 20px;
+  --space-section: 80px;
+  --space-card-pad: 0px;
+  --page-max-width: 1400px;
+
+  /* Type roles */
+  --text-caption: 11px;
+  --text-body-sm: 14px;
+  --text-body: 18px;
+  --text-subheading: clamp(2.5rem, 6vw, 3.75rem);
+  --text-heading: clamp(3rem, 8vw, 6rem);
+  --text-display: clamp(4.5rem, 14vw, 9.5rem);
+
+  --leading-tight: 0.9;
+  --leading-body: 1.35;
+  --tracking-micro: 0.01em;
+  --tracking-display: -0.04em;
+  --tracking-mid: -0.02em;
+
+  /* Image treatment (Refero filter chain) */
+  --filter-editorial: grayscale(1) saturate(1) invert(0.27) sepia(0.07)
+    saturate(10.67) hue-rotate(80deg) brightness(1.02) contrast(0.83);
+
+  /* Legacy aliases used during migration */
+  --ink: var(--color-ink);
+  --fog: var(--color-ink);
+  --mist: var(--color-muted);
+  --lime: var(--color-highlighter-green);
+  --amber: var(--color-shadow-moss);
+  --line: var(--color-border);
+  --danger: var(--color-danger);
+}
