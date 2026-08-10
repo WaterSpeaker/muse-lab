@@ -6,6 +6,7 @@ import { checkAndConsumePrdQuota } from "@/lib/redis";
 import type { PrdRequest } from "@/lib/types";
 
 export const runtime = "nodejs";
+export const maxDuration = 60;
 
 function clientIp(req: NextRequest): string {
   const forwarded = req.headers.get("x-forwarded-for");

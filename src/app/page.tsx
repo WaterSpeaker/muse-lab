@@ -113,7 +113,12 @@ export default function HomePage() {
       setRound(nextRound);
       setPhase("results");
     } catch (e) {
-      setError(e instanceof Error ? e.message : "生成失败");
+      const raw = e instanceof Error ? e.message : "生成失败";
+      const message =
+        /failed to fetch|networkerror|load failed|aborted/i.test(raw)
+          ? "生成请求中断了（多半是超时或网络）。请再试一次；若反复失败，稍后再来。"
+          : raw;
+      setError(message);
     } finally {
       setBusy(false);
     }

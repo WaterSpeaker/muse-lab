@@ -43,6 +43,10 @@ import {
 const TEMPLATE_SEED_COUNT = 1;
 /** 打磨下一问应秒级返回；超时后回退 mock，避免前端一直转圈 */
 const POLISH_LLM_TIMEOUT_MS = 12_000;
+/** 选题 / 评审单次调用上限，避免拖死 Vercel 函数 */
+const GENERATE_LLM_TIMEOUT_MS = 25_000;
+const REVIEW_LLM_TIMEOUT_MS = 20_000;
+const PRD_LLM_TIMEOUT_MS = 25_000;
 
 function getClient(options?: {
   timeoutMs?: number;
@@ -79,13 +83,16 @@ async function generateLlmIdeas(
   feedback?: string,
   avoidTitles?: string[],
 ): Promise<Idea[]> {
-  const client = getClient();
+  const client = getClient({
+    timeoutMs: GENERATE_LLM_TIMEOUT_MS,
+    maxRetries: 0,
+  });
   const model = process.env.OPENAI_MODEL || "gpt-4o-mini";
 
   const completion = await client.chat.completions.create({
     model,
     temperature: 0.95,
-    max_tokens: 5500,
+    max_tokens: 2800,
     messages: [
       { role: "system", content: buildSystemPrompt() },
       {
@@ -165,42 +172,46 @@ async function generateCandidateIdeas(
     return mockIdeas(req, total);
   }
 
-  // 第一轮：少量模板保底 + LLM 补满；再生成：全 LLM
-  if (round <= 1) {
-    const seeds = buildTemplateBatch(answers, TEMPLATE_SEED_COUNT);
-    const llmIdeas = await generateLlmIdeas(
-      answers,
-      total - seeds.length,
-      feedback,
-      seeds.map((s) => s.title),
-    );
-    const mixed = insertSeeds(llmIdeas, seeds, total);
-    if (mixed.length < total) {
-      const extra = await generateLlmIdeas(
+  try {
+    // 第一轮：少量模板保底 + LLM 补满；再生成：全 LLM
+    if (round <= 1) {
+      const seeds = buildTemplateBatch(answers, TEMPLATE_SEED_COUNT);
+      const llmIdeas = await generateLlmIdeas(
         answers,
-        total - mixed.length,
+        total - seeds.length,
         feedback,
-        mixed.map((s) => s.title),
+        seeds.map((s) => s.title),
       );
-      return [...mixed, ...extra].slice(0, total);
+      const mixed = insertSeeds(llmIdeas, seeds, total);
+      if (mixed.length < total) {
+        // 不够就用模板补齐，避免再打一轮拖垮函数时长
+        const pad = mockIdeas(req, total - mixed.length);
+        return [...mixed, ...pad].slice(0, total);
+      }
+      return mixed;
     }
-    return mixed;
-  }
 
-  return generateLlmIdeas(answers, total, feedback);
+    return await generateLlmIdeas(answers, total, feedback);
+  } catch (err) {
+    console.warn("选题 LLM 失败，回退模板", err);
+    return mockIdeas(req, total);
+  }
 }
 
 async function scoreIdeasWithLlm(
   answers: GenerateRequest["answers"],
   ideas: Idea[],
 ): Promise<IdeaScore[]> {
-  const client = getClient();
+  const client = getClient({
+    timeoutMs: REVIEW_LLM_TIMEOUT_MS,
+    maxRetries: 0,
+  });
   const model = process.env.OPENAI_MODEL || "gpt-4o-mini";
 
   const completion = await client.chat.completions.create({
     model,
     temperature: 0.2,
-    max_tokens: 2500,
+    max_tokens: 1800,
     messages: [
       { role: "system", content: buildReviewSystemPrompt() },
       {
@@ -351,13 +362,16 @@ async function callPrdLlm(
   req: PrdRequest & { answers: QuizAnswersLike },
   withJsonFormat: boolean,
 ): Promise<string> {
-  const client = getClient();
+  const client = getClient({
+    timeoutMs: PRD_LLM_TIMEOUT_MS,
+    maxRetries: 0,
+  });
   const model = process.env.OPENAI_MODEL || "gpt-4o-mini";
 
   const completion = await client.chat.completions.create({
     model,
     temperature: 0.6,
-    max_tokens: 3500,
+    max_tokens: 2200,
     messages: [
       { role: "system", content: buildPrdSystemPrompt() },
       {
