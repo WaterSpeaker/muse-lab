@@ -22,6 +22,7 @@ const DAY_KEY_PREFIX = "vibe:day:";
 const IP_HOUR_PREFIX = "vibe:ip:hour:";
 const IP_DAY_PREFIX = "vibe:ip:day:";
 const PRD_IP_HOUR_PREFIX = "vibe:prd:ip:hour:";
+const POLISH_IP_HOUR_PREFIX = "vibe:polish:ip:hour:";
 
 function dayKey(d = new Date()): string {
   return `${DAY_KEY_PREFIX}${d.toISOString().slice(0, 10)}`;
@@ -39,6 +40,11 @@ function ipDayKey(ip: string, d = new Date()): string {
 function prdHourKey(ip: string, d = new Date()): string {
   const hour = d.toISOString().slice(0, 13);
   return `${PRD_IP_HOUR_PREFIX}${ip}:${hour}`;
+}
+
+function polishHourKey(ip: string, d = new Date()): string {
+  const hour = d.toISOString().slice(0, 13);
+  return `${POLISH_IP_HOUR_PREFIX}${ip}:${hour}`;
 }
 
 export type RateLimitResult =
@@ -110,6 +116,31 @@ export async function checkAndConsumePrdQuota(
 
   await client.incr(prdHourKey(ip));
   await client.expire(prdHourKey(ip), 60 * 60 * 2);
+  return { ok: true };
+}
+
+/** Path 2 下一问限流：不占用灵感生成配额 */
+export async function checkAndConsumePolishQuota(
+  ip: string,
+): Promise<RateLimitResult> {
+  const client = getRedis();
+  const perHour = Number(process.env.POLISH_RATE_LIMIT_PER_HOUR ?? 40);
+
+  if (!client) {
+    return { ok: true };
+  }
+
+  const ipHour = Number((await client.get(polishHourKey(ip))) ?? 0);
+  if (ipHour >= perHour) {
+    return {
+      ok: false,
+      reason: "ip",
+      message: "打磨提问太频繁了，稍后再试",
+    };
+  }
+
+  await client.incr(polishHourKey(ip));
+  await client.expire(polishHourKey(ip), 60 * 60 * 2);
   return { ok: true };
 }
 

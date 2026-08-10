@@ -1,6 +1,11 @@
-# vibe coding 灵感生成器
+# Muse Lab · vibe coding 灵感生成器
 
-6 道问卷题，生成 5 个对齐你时间难度的 vibe coding 选题（标题 + 描述）。单页 Web，免登录，中文优先。
+两阶段入口：「帮我找方向」或「我有想法，帮我打磨」。
+
+- **找方向**：6 道问卷 → 候选选题评审后最多呈现 5 个 → 可一键 Brief，或先打磨再出 Brief  
+- **打磨**：固定 6 维、动态追问（直达最多 8 题 / 找方向后再进最多 5 题）→ 复用 MiniPrd Brief  
+
+单页 Web，免登录，中文优先。
 
 ## 本地运行
 
@@ -20,7 +25,7 @@ npm run dev
 
 - `OPENAI_API_KEY` / `OPENAI_BASE_URL` / `OPENAI_MODEL`
 - `UPSTASH_REDIS_REST_URL` / `UPSTASH_REDIS_REST_TOKEN`
-- 风控：`RATE_LIMIT_PER_HOUR` / `RATE_LIMIT_PER_DAY` / `GLOBAL_DAILY_CAP`
+- 风控：`RATE_LIMIT_PER_HOUR` / `RATE_LIMIT_PER_DAY` / `GLOBAL_DAILY_CAP` / `POLISH_RATE_LIMIT_PER_HOUR`
 
 ## 部署
 

@@ -1,8 +1,14 @@
 "use client";
 
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
+import { LoadingProgress } from "@/components/LoadingProgress";
+import type {
+  PolishBriefSection,
+  PolishHighlights,
+  PolishSectionHighlight,
+} from "@/lib/polish";
 import { formatPrdMarkdown } from "@/lib/prompt";
-import type { Idea, MiniPrd } from "@/lib/types";
+import { hasDistinctSummary, type Idea, type MiniPrd } from "@/lib/types";
 
 const SECTIONS: {
   key: keyof Pick<
@@ -10,12 +16,13 @@ const SECTIONS: {
     "goal" | "whoWhen" | "happyPath" | "tech" | "doneLooksLike"
   >;
   label: string;
+  highlightKey?: PolishBriefSection;
 }[] = [
-  { key: "goal", label: "一句话目标" },
-  { key: "whoWhen", label: "谁在什么场景用" },
+  { key: "goal", label: "一句话目标", highlightKey: "goal" },
+  { key: "whoWhen", label: "谁在什么场景用", highlightKey: "whoWhen" },
   { key: "happyPath", label: "主路径" },
-  { key: "tech", label: "技术建议" },
-  { key: "doneLooksLike", label: "怎样算做完" },
+  { key: "tech", label: "技术建议", highlightKey: "tech" },
+  { key: "doneLooksLike", label: "怎样算做完", highlightKey: "doneLooksLike" },
 ];
 
 const LOADING_STEPS = [
@@ -26,41 +33,6 @@ const LOADING_STEPS = [
   { at: 88, label: "收尾验收标准…" },
 ] as const;
 
-/** 假进度：约 18s 爬到 92%，完成后跳到 100% */
-function useBriefProgress(active: boolean) {
-  const [progress, setProgress] = useState(0);
-
-  useEffect(() => {
-    if (!active) {
-      setProgress(0);
-      return;
-    }
-
-    setProgress(6);
-    const started = Date.now();
-    const durationMs = 18000;
-
-    const id = window.setInterval(() => {
-      const t = Math.min(1, (Date.now() - started) / durationMs);
-      // ease-out：前快后慢，卡在 92% 等真实结果
-      const eased = 1 - Math.pow(1 - t, 2.2);
-      setProgress(Math.min(92, Math.round(6 + eased * 86)));
-    }, 120);
-
-    return () => window.clearInterval(id);
-  }, [active]);
-
-  return progress;
-}
-
-function loadingLabel(progress: number): string {
-  let label: string = LOADING_STEPS[0]!.label;
-  for (const step of LOADING_STEPS) {
-    if (progress >= step.at) label = step.label;
-  }
-  return label;
-}
-
 type Props = {
   idea: Idea;
   prd: MiniPrd | null;
@@ -68,7 +40,30 @@ type Props = {
   error: string | null;
   onClose: () => void;
   onRetry: () => void;
+  /** 仅阶段一 Brief → 进入阶段二时传入；阶段二完成后的 Brief 不传 */
+  onPolish?: () => void;
+  /** 阶段二打磨后生成的 Brief：增量感知（无则不展示） */
+  polishHighlights?: PolishHighlights | null;
 };
+
+function SectionHeading({
+  label,
+  highlight,
+}: {
+  label: string;
+  highlight?: PolishSectionHighlight;
+}) {
+  return (
+    <div>
+      <h3 className="label-micro text-[color:var(--color-muted)]">{label}</h3>
+      {highlight && (
+        <p className="brief-polish-quote text-xs leading-snug">
+          来自你的回答 · 「{highlight.quote}」
+        </p>
+      )}
+    </div>
+  );
+}
 
 export function BriefPanel({
   idea,
@@ -77,19 +72,47 @@ export function BriefPanel({
   error,
   onClose,
   onRetry,
+  onPolish,
+  polishHighlights,
 }: Props) {
   const titleId = useId();
+  const panelRef = useRef<HTMLDivElement>(null);
+  const closeRef = useRef<HTMLButtonElement>(null);
   const [copied, setCopied] = useState(false);
   const showLoading = busy && !prd;
-  const progress = useBriefProgress(showLoading);
+  const highlights =
+    polishHighlights && polishHighlights.count > 0 ? polishHighlights : null;
 
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
-      if (e.key === "Escape") onClose();
+      if (e.key === "Escape") {
+        onClose();
+        return;
+      }
+      if (e.key !== "Tab" || !panelRef.current) return;
+
+      const focusable = panelRef.current.querySelectorAll<HTMLElement>(
+        'button:not([disabled]), [href], textarea, input, select, [tabindex]:not([tabindex="-1"])',
+      );
+      if (focusable.length === 0) return;
+
+      const first = focusable[0]!;
+      const last = focusable[focusable.length - 1]!;
+      const active = document.activeElement as HTMLElement | null;
+
+      if (e.shiftKey && active === first) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && active === last) {
+        e.preventDefault();
+        first.focus();
+      }
     }
+
     window.addEventListener("keydown", onKey);
     const prev = document.body.style.overflow;
     document.body.style.overflow = "hidden";
+    closeRef.current?.focus();
     return () => {
       window.removeEventListener("keydown", onKey);
       document.body.style.overflow = prev;
@@ -116,11 +139,13 @@ export function BriefPanel({
     <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-6">
       <button
         type="button"
-        className="absolute inset-0 bg-black/70"
+        className="brief-backdrop"
         aria-label="关闭 Brief"
+        tabIndex={-1}
         onClick={onClose}
       />
       <div
+        ref={panelRef}
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
@@ -128,18 +153,23 @@ export function BriefPanel({
       >
         <div className="flex items-start justify-between gap-5 border-b border-[color:var(--color-border)] px-5 py-5 md:px-6">
           <div className="min-w-0">
-            <p className="label-micro text-[color:var(--color-muted)]">
-              Brief
-            </p>
             <h2
               id={titleId}
-              className="type-heading mt-2 text-xl leading-snug md:text-2xl"
+              className="type-heading text-xl leading-snug md:text-2xl"
             >
               {idea.title}
             </h2>
-            <p className="type-muted mt-2 leading-relaxed">{idea.summary}</p>
+            {hasDistinctSummary(idea) && (
+              <p className="type-muted mt-2 leading-relaxed">{idea.summary}</p>
+            )}
+            {highlights && (
+              <span className="brief-polish-badge label-micro">
+                打磨后 · 已按你的回答收紧
+              </span>
+            )}
           </div>
           <button
+            ref={closeRef}
             type="button"
             className="brief-close shrink-0"
             onClick={onClose}
@@ -151,48 +181,13 @@ export function BriefPanel({
 
         <div className="flex-1 overflow-y-auto px-5 py-5 md:px-6">
           {showLoading && (
-            <div
-              className="space-y-6"
-              role="status"
-              aria-live="polite"
-              aria-busy="true"
-            >
-              <div>
-                <div className="mb-2 flex items-center justify-between gap-3 text-sm">
-                  <span className="text-[color:var(--color-muted)]">
-                    {loadingLabel(progress)}
-                  </span>
-                  <span className="label-micro tabular-nums text-[color:var(--color-ink)]">
-                    {progress}%
-                  </span>
-                </div>
-                <div className="brief-progress-track h-1.5 overflow-hidden rounded-[5px]">
-                  <div
-                    className="brief-progress-bar h-full rounded-[5px]"
-                    style={{ width: `${progress}%` }}
-                  />
-                </div>
-                <p className="type-muted mt-3 text-[11px]">
-                  通常需要十几秒，写完可直接复制进agent
-                </p>
-              </div>
-
-              <div className="space-y-4" aria-hidden="true">
-                {[72, 56, 88, 64].map((w, i) => (
-                  <div key={i} className="space-y-2">
-                    <div className="brief-skeleton h-3 w-24 rounded-[5px]" />
-                    <div
-                      className="brief-skeleton h-3 rounded-[5px]"
-                      style={{ width: `${w}%` }}
-                    />
-                    <div
-                      className="brief-skeleton h-3 rounded-[5px]"
-                      style={{ width: `${Math.max(40, w - 18)}%` }}
-                    />
-                  </div>
-                ))}
-              </div>
-            </div>
+            <LoadingProgress
+              active
+              durationMs={18000}
+              steps={LOADING_STEPS}
+              hint="通常需要十几秒，写完可直接复制进 agent"
+              showEta={false}
+            />
           )}
           {error && !prd && !busy && (
             <div className="space-y-3">
@@ -204,16 +199,43 @@ export function BriefPanel({
           )}
           {prd && (
             <div className="space-y-6">
-              {SECTIONS.map((section) => (
-                <section key={section.key}>
-                  <h3 className="label-micro text-[color:var(--color-muted)]">
-                    {section.label}
-                  </h3>
-                  <p className="mt-2 text-sm leading-relaxed text-[color:var(--color-ink)]">
-                    {prd[section.key]}
+              {highlights && (
+                <div className="brief-polish-banner">
+                  <p className="label-micro text-[color:var(--color-highlighter-green)]">
+                    比打磨前更准
                   </p>
-                </section>
-              ))}
+                  <p className="mt-2 text-sm leading-relaxed text-[color:var(--color-ink)]">
+                    {highlights.summary}
+                  </p>
+                  <ul className="mt-3 space-y-1.5 text-sm leading-relaxed text-[color:var(--color-muted)]">
+                    {highlights.items.map((item) => (
+                      <li key={item.section}>
+                        <span className="text-[color:var(--color-ink)]">
+                          {item.shortLabel}
+                        </span>
+                        {" · "}「{item.quote}」
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+
+              {SECTIONS.map((section) => {
+                const hl = section.highlightKey
+                  ? highlights?.bySection[section.highlightKey]
+                  : undefined;
+                return (
+                  <section
+                    key={section.key}
+                    className={hl ? "brief-polished-section" : undefined}
+                  >
+                    <SectionHeading label={section.label} highlight={hl} />
+                    <p className="mt-2 text-sm leading-relaxed text-[color:var(--color-ink)]">
+                      {prd[section.key]}
+                    </p>
+                  </section>
+                );
+              })}
 
               <section>
                 <h3 className="label-micro text-[color:var(--color-muted)]">
@@ -226,10 +248,17 @@ export function BriefPanel({
                 </ol>
               </section>
 
-              <section>
-                <h3 className="label-micro text-[color:var(--color-muted)]">
-                  明确不做
-                </h3>
+              <section
+                className={
+                  highlights?.bySection.outOfScope
+                    ? "brief-polished-section"
+                    : undefined
+                }
+              >
+                <SectionHeading
+                  label="明确不做"
+                  highlight={highlights?.bySection.outOfScope}
+                />
                 <ol className="mt-2 list-decimal space-y-1.5 pl-5 text-sm leading-relaxed text-[color:var(--color-ink)]">
                   {prd.outOfScope.map((item) => (
                     <li key={item}>{item}</li>
@@ -251,32 +280,41 @@ export function BriefPanel({
           )}
         </div>
 
-        <div className="flex flex-wrap items-center gap-5 border-t border-[color:var(--color-border)] px-5 py-4 md:px-6">
+        <div className="flex flex-wrap items-center gap-4 border-t border-[color:var(--color-border)] px-5 py-4 md:px-6">
           <button
             type="button"
             className="btn-primary"
             disabled={!prd || busy}
-            onClick={copyBrief}
+            onClick={() => void copyBrief()}
           >
-            {busy && !prd
-              ? "生成中…"
-              : copied
-                ? "已复制"
-                : "复制到我的agent"}
-            {!(busy && !prd) && !copied && (
-              <span aria-hidden="true">→</span>
-            )}
+            {busy && !prd ? "生成中…" : "复制到我的 agent"}
           </button>
+          {onPolish && (
+            <button
+              type="button"
+              className="btn-ghost"
+              disabled={busy && !prd}
+              onClick={onPolish}
+            >
+              再打磨一下 Brief
+            </button>
+          )}
           {error && prd && (
             <p className="text-sm text-[color:var(--color-danger)]">{error}</p>
           )}
-          <p className="label-micro text-[color:var(--color-muted)]">
-            {busy && !prd
-              ? "正在写 Brief，稍等一下"
-              : "粘贴进agent"}
-          </p>
         </div>
       </div>
+
+      {copied && (
+        <div
+          className="copy-toast"
+          role="status"
+          aria-live="polite"
+          aria-atomic="true"
+        >
+          已复制
+        </div>
+      )}
     </div>
   );
 }

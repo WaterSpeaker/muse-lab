@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { generateMiniPrd } from "@/lib/generate";
+import { inferAnswersFromPolish } from "@/lib/polish";
 import { validateAnswers } from "@/lib/quiz";
 import { checkAndConsumePrdQuota } from "@/lib/redis";
 import type { PrdRequest } from "@/lib/types";
@@ -16,15 +17,28 @@ export async function POST(req: NextRequest) {
   try {
     const body = (await req.json()) as PrdRequest;
     const title = body?.idea?.title?.trim();
-    const summary = body?.idea?.summary?.trim();
+    const summary = body?.idea?.summary?.trim() || title;
 
-    if (!body?.answers || !title || !summary) {
+    if (!title) {
       return NextResponse.json({ error: "请求格式不正确" }, { status: 400 });
     }
 
-    const invalid = validateAnswers(body.answers);
-    if (invalid) {
-      return NextResponse.json({ error: invalid }, { status: 400 });
+    const hasPolish = Boolean(body.polish);
+    let answers = body.answers;
+
+    if (hasPolish && body.polish) {
+      answers = inferAnswersFromPolish(
+        body.polish.coverage,
+        body.polish.history,
+        body.answers,
+      );
+    } else if (!answers) {
+      return NextResponse.json({ error: "请求格式不正确" }, { status: 400 });
+    } else {
+      const invalid = validateAnswers(answers);
+      if (invalid) {
+        return NextResponse.json({ error: invalid }, { status: 400 });
+      }
     }
 
     const quota = await checkAndConsumePrdQuota(clientIp(req));
@@ -34,7 +48,8 @@ export async function POST(req: NextRequest) {
 
     const prd = await generateMiniPrd({
       idea: { title, summary },
-      answers: body.answers,
+      answers,
+      polish: body.polish,
     });
 
     return NextResponse.json({ prd });

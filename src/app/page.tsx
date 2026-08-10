@@ -2,12 +2,39 @@
 
 import { useEffect, useState } from "react";
 import { Counter } from "@/components/Counter";
+import { IdeaInput } from "@/components/IdeaInput";
+import { PolishGrill } from "@/components/PolishGrill";
 import { Quiz } from "@/components/Quiz";
 import { Results } from "@/components/Results";
-import { timeLabel } from "@/lib/quiz";
-import type { GenerateResponse, Idea, QuizAnswers } from "@/lib/types";
+import { StageSelect } from "@/components/StageSelect";
+import {
+  seedCoverageForRepollish,
+  seedCoverageFromIdea,
+} from "@/lib/polish";
+import type {
+  GenerateResponse,
+  Idea,
+  PolishCoverage,
+  PolishSource,
+  QuizAnswers,
+} from "@/lib/types";
 
-type Phase = "landing" | "quiz" | "results";
+type Phase =
+  | "landing"
+  | "stage"
+  | "quiz"
+  | "results"
+  | "idea_input"
+  | "polish";
+
+type PolishSession = {
+  source: PolishSource;
+  idea: Pick<Idea, "title" | "summary">;
+  coverage: PolishCoverage;
+  answers?: QuizAnswers;
+  /** Brief「再打磨」进入阶段二追问 */
+  continueGrill?: boolean;
+};
 
 export default function HomePage() {
   const [phase, setPhase] = useState<Phase>("landing");
@@ -17,6 +44,9 @@ export default function HomePage() {
   const [total, setTotal] = useState(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [polishSession, setPolishSession] = useState<PolishSession | null>(
+    null,
+  );
 
   useEffect(() => {
     fetch("/api/stats")
@@ -26,6 +56,36 @@ export default function HomePage() {
       })
       .catch(() => undefined);
   }, []);
+
+  function resetToLanding() {
+    setPhase("landing");
+    setError(null);
+    setPolishSession(null);
+  }
+
+  function startPolishFromPath1(idea: Idea, quizAnswers: QuizAnswers) {
+    // 从结果 Brief「再打磨」进入：保留问卷种子，但不预填完六维，否则会立刻再生成 Brief
+    setPolishSession({
+      source: "from_path1",
+      idea: { title: idea.title, summary: idea.summary },
+      coverage: seedCoverageForRepollish(idea, quizAnswers),
+      answers: quizAnswers,
+      continueGrill: true,
+    });
+    setPhase("polish");
+    setError(null);
+  }
+
+  function startPolishDirect(ideaText: string) {
+    const seeded = seedCoverageFromIdea(ideaText);
+    setPolishSession({
+      source: "direct",
+      idea: seeded.idea,
+      coverage: seeded.coverage,
+    });
+    setPhase("polish");
+    setError(null);
+  }
 
   async function generate(
     nextAnswers: QuizAnswers,
@@ -65,15 +125,9 @@ export default function HomePage() {
         <button
           type="button"
           className="cursor-pointer text-left"
-          onClick={() => {
-            setPhase("landing");
-            setError(null);
-          }}
+          onClick={resetToLanding}
         >
-          <span
-            className="text-xl tracking-[-0.02em] md:text-2xl"
-            style={{ fontFamily: '"TWK Lausanne", sans-serif', fontWeight: 550 }}
-          >
+          <span className="brand-mark">
             <span className="brand-underline">Muse</span> Lab
           </span>
         </button>
@@ -84,25 +138,21 @@ export default function HomePage() {
         {phase === "landing" && (
           <section className="page-shell relative flex min-h-[72vh] flex-col justify-center pb-16 pt-8 md:pt-4">
             <div className="anim-rise max-w-4xl">
-              <p className="label-micro text-[color:var(--color-muted)]">
-                Vibe Coding Ideas
-              </p>
-              <h1 className="type-display mt-6 text-[clamp(3.5rem,12vw,8rem)]">
-                Muse Lab
-              </h1>
+              <h1 className="type-display max-w-[11ch]">Muse Lab</h1>
               <p className="anim-rise anim-rise-delay-1 mt-8 max-w-xl type-body text-[color:var(--color-muted)]">
-                想 vibe coding，却不知道做什么？答 6 题，拿走一批对齐你时间的选题。
+                想 vibe coding？找方向或打磨已有想法，拿走一份能丢进 agent 的
+                Brief。
               </p>
               <div className="anim-rise anim-rise-delay-2 mt-10 flex flex-wrap items-center gap-5">
                 <button
                   type="button"
                   className="btn-primary"
                   onClick={() => {
-                    setPhase("quiz");
+                    setPhase("stage");
                     setError(null);
                   }}
                 >
-                  开始找灵感
+                  开始
                   <span aria-hidden="true">→</span>
                 </button>
                 <p className="label-micro text-[color:var(--color-muted)]">
@@ -111,6 +161,30 @@ export default function HomePage() {
               </div>
             </div>
           </section>
+        )}
+
+        {phase === "stage" && (
+          <div className="page-shell pb-20 pt-6 md:pt-10">
+            <StageSelect
+              onFindDirection={() => {
+                setPhase("quiz");
+                setError(null);
+              }}
+              onPolishIdea={() => {
+                setPhase("idea_input");
+                setError(null);
+              }}
+            />
+          </div>
+        )}
+
+        {phase === "idea_input" && (
+          <div className="page-shell pb-20 pt-6 md:pt-10">
+            <IdeaInput
+              onBack={() => setPhase("stage")}
+              onSubmit={startPolishDirect}
+            />
+          </div>
         )}
 
         {phase === "quiz" && (
@@ -136,7 +210,6 @@ export default function HomePage() {
               <Results
                 ideas={ideas}
                 answers={answers}
-                timeLabel={timeLabel(answers)}
                 busy={busy}
                 error={error}
                 onRestart={() => {
@@ -149,8 +222,30 @@ export default function HomePage() {
                 onRegenerate={async (feedback) => {
                   await generate(answers, round + 1, feedback);
                 }}
+                onPolish={(idea) => startPolishFromPath1(idea, answers)}
               />
             )}
+          </div>
+        )}
+
+        {phase === "polish" && polishSession && (
+          <div className="page-shell pb-20 pt-6 md:pt-10">
+            <PolishGrill
+              key={`${polishSession.source}-${polishSession.idea.title}-${polishSession.continueGrill ? "repollish" : "fresh"}`}
+              source={polishSession.source}
+              idea={polishSession.idea}
+              initialCoverage={polishSession.coverage}
+              answers={polishSession.answers}
+              continueGrill={polishSession.continueGrill}
+              onBack={() => {
+                if (polishSession.source === "from_path1") {
+                  setPhase("results");
+                } else {
+                  setPhase("idea_input");
+                }
+                setPolishSession(null);
+              }}
+            />
           </div>
         )}
       </main>

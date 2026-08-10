@@ -49,6 +49,7 @@
   --space-section: 80px;
   --space-card-pad: 0px;
   --page-max-width: 1400px;
+  --page-content-width: 42rem;
 
   /* Type roles */
   --text-caption: 11px;
@@ -56,7 +57,7 @@
   --text-body: 18px;
   --text-subheading: clamp(2.5rem, 6vw, 3.75rem);
   --text-heading: clamp(3rem, 8vw, 6rem);
-  --text-display: clamp(4.5rem, 14vw, 9.5rem);
+  --text-display: clamp(3.5rem, 12vw, 6rem);
 
   --leading-tight: 0.9;
   --leading-body: 1.35;

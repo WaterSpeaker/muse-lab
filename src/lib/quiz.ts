@@ -14,7 +14,7 @@ export type Option<T extends string> = {
 
 export const MOTIVATION_OPTIONS: Option<MotivationId>[] = [
   { id: "learn", label: "学习 AI 和编程" },
-  { id: "real_product", label: "做一个真正有的产品" },
+  { id: "real_product", label: "做一个真正有用的产品" },
   { id: "fun_work", label: "创造一个有趣的作品" },
   { id: "other", label: "其他", allowsOther: true },
 ];

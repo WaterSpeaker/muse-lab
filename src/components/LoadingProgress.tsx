@@ -13,6 +13,8 @@ type Props = {
   durationMs?: number;
   steps: readonly ProgressStep[];
   hint?: string;
+  /** 是否显示预计剩余时间 */
+  showEta?: boolean;
 };
 
 /** 假进度：在 duration 内爬到 92%，完成后由父级卸载 */
@@ -63,37 +65,43 @@ export function LoadingProgress({
   durationMs = 20000,
   steps,
   hint = "通常需要十几秒，请稍候",
+  showEta = true,
 }: Props) {
   const { progress, remainSec } = useFakeProgress(active, durationMs);
   if (!active) return null;
 
+  const stepLabel = labelFor(progress, steps);
+
   return (
-    <div
-      className="space-y-5"
-      role="status"
-      aria-live="polite"
-      aria-busy="true"
-    >
-      <div>
+    <div className="space-y-5">
+      <div
+        className="sr-only"
+        role="status"
+        aria-live="polite"
+        aria-atomic="true"
+      >
+        {stepLabel}
+      </div>
+      <div aria-hidden="true">
         <div className="mb-2 flex items-center justify-between gap-3 text-sm">
-          <span className="text-[color:var(--color-muted)]">
-            {labelFor(progress, steps)}
-          </span>
+          <span className="text-[color:var(--color-muted)]">{stepLabel}</span>
           <span className="label-micro tabular-nums text-[color:var(--color-ink)]">
             {progress}%
           </span>
         </div>
-        <div className="brief-progress-track h-1.5 overflow-hidden rounded-[5px]">
-          <div
-            className="brief-progress-bar h-full rounded-[5px]"
-            style={{ width: `${progress}%` }}
+        <div className="progress-track progress-track-thick">
+          <span
+            className="progress-fill"
+            style={{ transform: `scaleX(${progress / 100})` }}
           />
         </div>
         <div className="mt-3 flex flex-wrap items-baseline justify-between gap-2">
-          <p className="type-muted text-[11px]">{hint}</p>
-          <p className="label-micro text-[color:var(--color-muted)]">
-            预计还需约 {remainSec}s
-          </p>
+          <p className="type-muted text-[length:var(--text-caption)]">{hint}</p>
+          {showEta && (
+            <p className="label-micro text-[color:var(--color-muted)]">
+              预计还需约 {remainSec}s
+            </p>
+          )}
         </div>
       </div>
 

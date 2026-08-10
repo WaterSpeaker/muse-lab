@@ -54,10 +54,11 @@ const STEPS = [
 
 const GENERATE_STEPS = [
   { at: 0, label: "读你的画像…" },
-  { at: 18, label: "对齐时间体量…" },
-  { at: 40, label: "起草选题切口…" },
-  { at: 62, label: "筛掉空洞通用题…" },
-  { at: 84, label: "收束成一批灵感…" },
+  { at: 14, label: "对齐时间体量…" },
+  { at: 32, label: "扩写候选选题…" },
+  { at: 54, label: "按匹配度打分…" },
+  { at: 74, label: "筛可实现与区分度…" },
+  { at: 90, label: "收束可开工名单…" },
 ] as const;
 
 type Props = {
@@ -125,57 +126,43 @@ export function Quiz({ onComplete, busy }: Props) {
 
   if (generating) {
     return (
-      <section className="mx-auto w-full max-w-2xl">
+      <section className="content-column">
         <div className="mb-8 anim-rise">
-          <p className="label-micro text-[color:var(--color-muted)]">
-            Generating
-          </p>
-          <h2 className="type-heading mt-3 text-[clamp(1.75rem,4vw,2.5rem)] leading-[1.15]">
-            正在生成灵感
-          </h2>
+          <h2 className="surface-heading">正在生成灵感</h2>
           <p className="type-muted mt-3">
-            按你的时间盒批量起草选题，马上就能挑一个开工。
+            探索你的可能性，找到下一个值得创造的东西。
           </p>
         </div>
         <LoadingProgress
           active
-          durationMs={22000}
+          durationMs={30000}
           steps={GENERATE_STEPS}
-          hint="通常需要十几到二十秒，写完自动跳转结果"
+          hint="通常需要二十到三十秒，写完自动跳转结果"
         />
       </section>
     );
   }
 
   return (
-    <section className="mx-auto w-full max-w-2xl">
-      <div className="mb-8 flex items-end justify-between gap-5">
-        <div>
-          <p className="label-micro text-[color:var(--color-muted)]">
-            Step {step + 1} / {STEPS.length}
-          </p>
-          <h2
-            className="mt-3 type-heading text-[clamp(1.75rem,4vw,2.5rem)] leading-[1.15]"
-            style={{ letterSpacing: "-0.02em" }}
-          >
-            {current.title}
-          </h2>
-          <p className="type-muted mt-3">{current.hint}</p>
+    <section className="content-column">
+      <div className="mb-6">
+        <h2 className="surface-heading">{current.title}</h2>
+        <p className="type-muted mt-3">{current.hint}</p>
+      </div>
+
+      <div className="mb-8 flex items-center gap-4">
+        <div className="progress-track min-w-0 flex-1">
+          <span
+            className="progress-fill"
+            style={{ transform: `scaleX(${progress / 100})` }}
+          />
         </div>
+        <span className="label-micro shrink-0 tabular-nums text-[color:var(--color-muted)]">
+          {step + 1} / {STEPS.length}
+        </span>
       </div>
 
-      <div className="mb-8 h-px overflow-hidden bg-[color:var(--color-border)]">
-        <div
-          className="h-full bg-[color:var(--color-highlighter-green)] transition-all duration-500 ease-out"
-          style={{ width: `${progress}%` }}
-        />
-      </div>
-
-      <div
-        className="anim-rise space-y-3"
-        key={current.key}
-        style={{ gap: "var(--space-element)" }}
-      >
+      <div className="anim-rise stack-element" key={current.key}>
         {current.key === "motivation" && (
           <>
             {MOTIVATION_OPTIONS.map((opt) => (
@@ -312,14 +299,14 @@ export function Quiz({ onComplete, busy }: Props) {
       <div className="mt-10 flex items-center justify-between gap-5">
         <button
           type="button"
-          className="btn-ghost btn-quiz-nav"
+          className="btn-quiet"
           disabled={step === 0 || busy}
           onClick={() => {
             setError(null);
             setStep((s) => Math.max(0, s - 1));
           }}
         >
-          上一题
+          ← 上一题
         </button>
         <button
           type="button"
@@ -348,7 +335,8 @@ function OptionButton({
     <button
       type="button"
       data-selected={selected}
-      className="option-chip w-full px-5 py-4 text-left text-[15px] leading-snug"
+      aria-pressed={selected}
+      className="option-chip w-full px-5 py-4 text-left"
       onClick={onClick}
     >
       {label}
