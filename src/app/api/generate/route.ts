@@ -51,7 +51,8 @@ export async function POST(req: NextRequest) {
     }
 
     const region = regionInfo();
-    const useStream = body.stream !== false;
+    // 只有显式 stream:true 才走 NDJSON；旧缓存前端用 res.json()，默认必须回普通 JSON
+    const useStream = body.stream === true;
 
     if (!useStream) {
       const ideas = await generateIdeas({
