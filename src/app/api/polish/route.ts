@@ -6,6 +6,7 @@ import type { PolishNextRequest, PolishSource } from "@/lib/types";
 
 export const runtime = "nodejs";
 export const maxDuration = 30;
+export const preferredRegion = ["hkg1", "sin1"];
 
 function clientIp(req: NextRequest): string {
   const forwarded = req.headers.get("x-forwarded-for");

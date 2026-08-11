@@ -13,6 +13,8 @@ import type { GenerateRequest } from "@/lib/types";
 export const runtime = "nodejs";
 /** 两轮 LLM（选题 + 评审）需要更长时间；默认 10s 会被网关掐掉 → 前端 Failed to fetch */
 export const maxDuration = 60;
+/** 靠近 DeepSeek：美东默认区延迟高，容易超时后整批掉进模板 */
+export const preferredRegion = ["hkg1", "sin1"];
 
 function clientIp(req: NextRequest): string {
   const forwarded = req.headers.get("x-forwarded-for");

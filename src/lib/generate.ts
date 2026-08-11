@@ -44,13 +44,14 @@ import {
   type TimeId,
 } from "./types";
 
-const TEMPLATE_SEED_COUNT = 1;
+/** 有模型时不再混入模板种子，避免线上质量被「互动漫游」拖低 */
+const TEMPLATE_SEED_COUNT = 0;
 /** 打磨下一问应秒级返回；超时后回退 mock，避免前端一直转圈 */
 const POLISH_LLM_TIMEOUT_MS = 12_000;
-/** 选题 / 评审单次调用上限，避免拖死 Vercel 函数 */
-const GENERATE_LLM_TIMEOUT_MS = 25_000;
-const REVIEW_LLM_TIMEOUT_MS = 20_000;
-const PRD_LLM_TIMEOUT_MS = 25_000;
+/** 选题 / 评审单次调用上限（亚太区后可略放宽） */
+const GENERATE_LLM_TIMEOUT_MS = 40_000;
+const REVIEW_LLM_TIMEOUT_MS = 25_000;
+const PRD_LLM_TIMEOUT_MS = 35_000;
 
 function getClient(options?: {
   timeoutMs?: number;
@@ -128,17 +129,21 @@ async function generateLlmIdeas(
 }
 
 function mockIdeas(req: GenerateRequest, count: number): Idea[] {
-  const seeds = buildTemplateBatch(req.answers, Math.min(TEMPLATE_SEED_COUNT, count));
+  // 纯 mock 路径仍用模板种子起头
+  const seeds = buildTemplateBatch(
+    req.answers,
+    Math.min(Math.max(TEMPLATE_SEED_COUNT, 1), count),
+  );
   const ideas: Idea[] = [...seeds];
   const intents = ["efficiency", "solve", "experience", "express", "connect"] as const;
 
   while (ideas.length < count) {
     const intent = intents[ideas.length % intents.length]!;
-    const base = buildTemplateIdea(req.answers, intent);
+    const base = buildTemplateIdea(req.answers, intent, ideas.length);
     ideas.push({
       ...base,
       id: `mock-${Date.now()}-${ideas.length}`,
-      source: "llm",
+      source: "template",
       title: `${base.title.replace(/\s·\s\d+$/, "")} · ${ideas.length + 1}`,
       summary: `${base.summary.replace(/。$/, "")}（变体切口 ${ideas.length + 1}）。`,
     });
@@ -147,29 +152,10 @@ function mockIdeas(req: GenerateRequest, count: number): Idea[] {
   return ideas.slice(0, count);
 }
 
-function insertSeeds(llmIdeas: Idea[], seeds: Idea[], total: number): Idea[] {
-  const mixed = [...llmIdeas];
-  for (const seed of seeds) {
-    const insertAt = Math.floor(Math.random() * (mixed.length + 1));
-    mixed.splice(insertAt, 0, seed);
-  }
-  // 去重标题（模板与 LLM 撞车时丢掉靠后的）
-  const seen = new Set<string>();
-  const unique: Idea[] = [];
-  for (const idea of mixed) {
-    const key = idea.title.trim();
-    if (seen.has(key)) continue;
-    seen.add(key);
-    unique.push(idea);
-    if (unique.length >= total) break;
-  }
-  return unique;
-}
-
 async function generateCandidateIdeas(
   req: GenerateRequest,
 ): Promise<Idea[]> {
-  const { answers, feedback, round } = req;
+  const { answers, feedback } = req;
   const total = IDEA_CANDIDATE_COUNT;
 
   if (!process.env.OPENAI_API_KEY) {
@@ -177,24 +163,7 @@ async function generateCandidateIdeas(
   }
 
   try {
-    // 第一轮：少量模板保底 + LLM 补满；再生成：全 LLM
-    if (round <= 1) {
-      const seeds = buildTemplateBatch(answers, TEMPLATE_SEED_COUNT);
-      const llmIdeas = await generateLlmIdeas(
-        answers,
-        total - seeds.length,
-        feedback,
-        seeds.map((s) => s.title),
-      );
-      const mixed = insertSeeds(llmIdeas, seeds, total);
-      if (mixed.length < total) {
-        // 不够就用模板补齐，避免再打一轮拖垮函数时长
-        const pad = mockIdeas(req, total - mixed.length);
-        return [...mixed, ...pad].slice(0, total);
-      }
-      return mixed;
-    }
-
+    // 全量走 LLM；数量不够也宁缺毋滥，不再用模板灌水
     return await generateLlmIdeas(answers, total, feedback);
   } catch (err) {
     console.warn("选题 LLM 失败，回退模板", err);
