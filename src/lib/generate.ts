@@ -23,7 +23,11 @@ import {
   normalizeMiniPrd,
   normalizePolishQuestion,
 } from "./prompt";
-import { heuristicScoreIdeas, selectPresentIdeas } from "./review";
+import {
+  heuristicScoreIdeas,
+  sanitizeIdeasForReview,
+  selectPresentIdeas,
+} from "./review";
 import { buildTemplateBatch, buildTemplateIdea } from "./templates";
 import { timeLabel } from "./quiz";
 import {
@@ -116,7 +120,7 @@ async function generateLlmIdeas(
     parsed = obj.ideas ?? obj.data ?? Object.values(obj)[0];
   }
 
-  const ideas = normalizeIdeas(parsed, "llm");
+  const ideas = normalizeIdeas(parsed, "llm", answers.focus);
   if (ideas.length === 0) {
     throw new Error("模型未返回可用选题");
   }
@@ -246,27 +250,22 @@ async function reviewAndSelect(
 ): Promise<Idea[]> {
   if (candidates.length === 0) return [];
 
+  // 先清洗标签清单标题，再评分/呈现
+  const cleaned = sanitizeIdeasForReview(candidates, answers.focus);
+
   let scores: IdeaScore[];
   if (!process.env.OPENAI_API_KEY) {
-    scores = heuristicScoreIdeas(
-      candidates,
-      answers.focus,
-      answers.helpWith,
-    );
+    scores = heuristicScoreIdeas(cleaned, answers.focus, answers.helpWith);
   } else {
     try {
-      scores = await scoreIdeasWithLlm(answers, candidates);
+      scores = await scoreIdeasWithLlm(answers, cleaned);
     } catch (err) {
       console.warn("选题评审失败，回退启发式评分", err);
-      scores = heuristicScoreIdeas(
-        candidates,
-        answers.focus,
-        answers.helpWith,
-      );
+      scores = heuristicScoreIdeas(cleaned, answers.focus, answers.helpWith);
     }
   }
 
-  return selectPresentIdeas(candidates, scores, IDEA_PRESENT_MAX);
+  return selectPresentIdeas(cleaned, scores, IDEA_PRESENT_MAX);
 }
 
 export async function generateIdeas(req: GenerateRequest): Promise<Idea[]> {

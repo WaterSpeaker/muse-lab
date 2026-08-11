@@ -1,3 +1,4 @@
+import { looksLikeTagListTitle, sanitizeIdeaTitle } from "./templates";
 import type { Idea, IdeaScore } from "./types";
 import { IDEA_PRESENT_MAX } from "./types";
 
@@ -96,6 +97,15 @@ export function selectPresentIdeas(
   return selected;
 }
 
+/** 评审前清洗：标签清单标题用单一 angle 重写，避免漏网呈现 */
+export function sanitizeIdeasForReview(ideas: Idea[], focus: string): Idea[] {
+  if (!focus.trim()) return ideas;
+  return ideas.map((idea) => {
+    const title = sanitizeIdeaTitle(idea.title, focus);
+    return title === idea.title ? idea : { ...idea, title };
+  });
+}
+
 /** 无 LLM 评审时的启发式打分（mock / 评审失败回退） */
 export function heuristicScoreIdeas(
   ideas: Idea[],
@@ -104,11 +114,19 @@ export function heuristicScoreIdeas(
 ): IdeaScore[] {
   const focusKey = normalizeText(focus).slice(0, 12);
   const helpKey = normalizeText(helpWith ?? "").slice(0, 12);
+  const focusAngles = focus
+    .split(/[,，、/;；|｜]+/)
+    .map((s) => normalizeText(s))
+    .filter(Boolean);
 
   return ideas.map((idea, index) => {
     const blob = normalizeText(`${idea.title}${idea.summary}`);
     let match = 3;
-    if (focusKey && blob.includes(focusKey.slice(0, Math.min(4, focusKey.length)))) {
+    // 单一角度命中即可加分；整串 focus 归一后很难命中
+    const angleHit = focusAngles.some(
+      (a) => a.length >= 2 && blob.includes(a.slice(0, Math.min(4, a.length))),
+    );
+    if (angleHit || (focusKey && blob.includes(focusKey.slice(0, Math.min(4, focusKey.length))))) {
       match += 1;
     }
     if (helpKey && helpKey.length >= 2 && blob.includes(helpKey.slice(0, 4))) {
@@ -116,6 +134,10 @@ export function heuristicScoreIdeas(
     }
     // 变体切口通常个性化弱一点
     if (/变体切口/.test(idea.summary)) match -= 1;
+    // 标签清单标题：重罚，尽量不呈现
+    if (looksLikeTagListTitle(idea.title)) {
+      match = 1;
+    }
 
     let feasible = 4;
     if (/平台|社区后台|推荐算法|复杂鉴权|微服务/.test(idea.summary)) {
@@ -127,7 +149,9 @@ export function heuristicScoreIdeas(
       index,
       match: Math.min(5, Math.max(1, match)),
       feasible: Math.min(5, Math.max(1, feasible)),
-      note: "启发式评分",
+      note: looksLikeTagListTitle(idea.title)
+        ? "标签清单标题，重罚"
+        : "启发式评分",
     };
   });
 }

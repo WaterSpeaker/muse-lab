@@ -5,6 +5,7 @@ import {
   uncoveredDimensions,
 } from "./polish";
 import { answersToPromptContext, TIME_SCOPE, timeLabel } from "./quiz";
+import { sanitizeIdeaTitle } from "./templates";
 import {
   hasDistinctSummary,
   type Idea,
@@ -22,6 +23,12 @@ import {
 /** 面向用户与模型输出的用语：禁止「时间盒」等难懂说法 */
 const COPY_PLAIN_LANGUAGE = `文案用语（全局）：面向用户的文案与模型输出中，禁止使用「时间盒」；改用「时间体量」「可用时间」「项目时间」等更容易理解的说法。`;
 
+/** 标题禁止复述兴趣标签清单 */
+const TITLE_NO_TAG_LIST = `标题硬性禁止：
+- 禁止把用户 focus 里的多个兴趣标签原样拼进标题（如「徒步、心理学、攀岩 互动漫游」「A、B、C 小工具」）。
+- 禁止用顿号/逗号枚举兴趣清单当标题或标题前缀。
+- 若用户写了多个关注点，每个选题只取其中**一个**角度做切口；标题必须是具体产品/体验名（短、有画面），例如「徒步夜航」「攀岩前夜手账」，而不是标签罗列。`;
+
 export function buildSystemPrompt(): string {
   return `你是「vibe coding 灵感生成器」的选题策划。
 目标：根据用户画像，批量产出具体、带个人色彩、且难度一致的选题。
@@ -33,8 +40,9 @@ export function buildSystemPrompt(): string {
 4. 避免空洞通用题：纯待办、万能博客、通用 AI 聊天机器人——除非与用户素材强相关且切口很个人。
 5. 整批选题必须统一对齐用户选择的难度/时间等级，禁止在单个选题下再拆「一晚上/周末/完整」分层。
 6. 每个选题只输出标题 + 描述，不要写核心功能列表或实施步骤。
-7. ${COPY_PLAIN_LANGUAGE}
-8. 只输出 JSON，不要 Markdown。`;
+7. ${TITLE_NO_TAG_LIST}
+8. ${COPY_PLAIN_LANGUAGE}
+9. 只输出 JSON，不要 Markdown。`;
 }
 
 export function buildUserPrompt(params: {
@@ -62,16 +70,19 @@ ${avoidTitles?.length ? `请避开这些已出现标题：${avoidTitles.join("�
 {
   "ideas": [
     {
-      "title": "短标题（不超过 16 字）",
+      "title": "短标题（不超过 16 字；具体产品/体验名；禁止「标签1、标签2、标签3」式枚举）",
       "summary": "2 句以内描述：做什么 + 做成什么样；不要写步骤清单"
     }
   ]
-}`;
+}
+
+标题再次强调：不要复述用户 focus 的标签列表；多关注点时每个选题只切一个角度。`;
 }
 
 export function normalizeIdeas(
   raw: unknown,
   source: Idea["source"],
+  focus?: string,
 ): Idea[] {
   if (!Array.isArray(raw)) return [];
 
@@ -79,11 +90,14 @@ export function normalizeIdeas(
     .map((item, index): Idea | null => {
       if (!item || typeof item !== "object") return null;
       const obj = item as Record<string, unknown>;
-      const title = String(obj.title ?? "").trim();
+      let title = String(obj.title ?? "").trim();
       const summary = String(
         obj.summary ?? obj.description ?? obj.desc ?? "",
       ).trim();
       if (!title || !summary) return null;
+      if (focus?.trim()) {
+        title = sanitizeIdeaTitle(title, focus);
+      }
 
       return {
         id: `${source}-${Date.now()}-${index}-${Math.random().toString(36).slice(2, 6)}`,
