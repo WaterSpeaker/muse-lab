@@ -16,6 +16,8 @@ type Props = {
   answers: QuizAnswers;
   busy?: boolean;
   error?: string | null;
+  /** 首批已出、正在补全更多选题 */
+  filling?: boolean;
   onRegenerate: (feedback: string) => void;
   onRestart: () => void;
   /** Path 1 → Path 2：先打磨再出 Brief */
@@ -24,10 +26,9 @@ type Props = {
 
 const REGENERATE_STEPS = [
   { at: 0, label: "读你的意见…" },
-  { at: 14, label: "扩写候选选题…" },
-  { at: 36, label: "按画像打分筛选…" },
-  { at: 58, label: "去掉重复切口…" },
-  { at: 80, label: "收束成可开工名单…" },
+  { at: 28, label: "先起草新的首批…" },
+  { at: 62, label: "去掉重复切口…" },
+  { at: 86, label: "马上更新名单…" },
 ] as const;
 
 export function Results({
@@ -35,6 +36,7 @@ export function Results({
   answers,
   busy,
   error,
+  filling,
   onRegenerate,
   onRestart,
   onPolish,
@@ -126,20 +128,20 @@ export function Results({
     onRegenerate(feedback);
   }
 
-  if (busy) {
+  if (busy && ideas.length === 0) {
     return (
       <section className="content-column">
         <div className="mb-8 anim-rise">
           <h2 className="surface-heading">正在按意见再生成</h2>
           <p className="type-muted mt-3">
-            会参考你刚留下的方向，重新起草一批选题。
+            会参考你刚留下的方向，先出首批再补全。
           </p>
         </div>
         <LoadingProgress
           active
-          durationMs={30000}
+          durationMs={12000}
           steps={REGENERATE_STEPS}
-          hint="通常需要二十到三十秒，写完自动更新结果"
+          hint="通常几秒到十几秒先更新第一批"
         />
       </section>
     );
@@ -153,6 +155,16 @@ export function Results({
             ? `${ideas.length} 个可以开工的选题`
             : "这批评选后没有足够好的选题"}
         </h2>
+        {filling && ideas.length > 0 && (
+          <p className="type-muted mt-4 flex items-center gap-3">
+            <span className="loading-dots" aria-hidden="true">
+              <span />
+              <span />
+              <span />
+            </span>
+            正在补充更多选题…
+          </p>
+        )}
         {ideas.length === 0 && (
           <p className="type-muted mt-4">
             候选都未过匹配度 / 可实现性门槛，或区分度不够。说说你想要的方向，再生成一批。
@@ -228,12 +240,18 @@ export function Results({
           <button
             type="button"
             className="btn-primary"
+            disabled={Boolean(busy || filling)}
             onClick={handleRegenerate}
           >
             按意见再生成
             <span aria-hidden="true">→</span>
           </button>
-          <button type="button" className="btn-ghost" onClick={onRestart}>
+          <button
+            type="button"
+            className="btn-ghost"
+            disabled={Boolean(busy || filling)}
+            onClick={onRestart}
+          >
             重新答题
           </button>
         </div>

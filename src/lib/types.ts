@@ -58,12 +58,32 @@ export type GenerateRequest = {
   answers: QuizAnswers;
   feedback?: string;
   round: number;
+  /** 默认 true：先推第一批再补全；false 则等齐一次性 JSON */
+  stream?: boolean;
 };
 
 export type GenerateResponse = {
   ideas: Idea[];
   totalGenerations: number;
+  /** Vercel 实际执行区域，如 hkg1 */
+  region?: string | null;
 };
+
+/** NDJSON 流式事件（/api/generate stream 模式） */
+export type GenerateStreamEvent =
+  | {
+      type: "partial";
+      ideas: Idea[];
+      totalGenerations: number;
+      region?: string | null;
+    }
+  | {
+      type: "final";
+      ideas: Idea[];
+      totalGenerations: number;
+      region?: string | null;
+    }
+  | { type: "error"; error: string };
 
 /** 点击选题后生成的 Brief */
 export type MiniPrd = {
@@ -181,8 +201,11 @@ export const POLISH_DIMENSIONS: PolishDimensionId[] = [
   "tech",
 ];
 
-/** 每轮先生成的候选选题数量（再经评审筛选） */
-export const IDEA_CANDIDATE_COUNT = 10;
+/** 每轮候选选题数量（启发式筛选后呈现） */
+export const IDEA_CANDIDATE_COUNT = 6;
+
+/** 流式首包：先尽快吐出的条数 */
+export const IDEA_FAST_COUNT = 2;
 
 /** 最终呈现给用户的上限；评审后不足则有几个展示几个，不硬补 */
 export const IDEA_PRESENT_MAX = 5;

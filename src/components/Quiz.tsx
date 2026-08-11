@@ -54,11 +54,9 @@ const STEPS = [
 
 const GENERATE_STEPS = [
   { at: 0, label: "读你的画像…" },
-  { at: 14, label: "对齐时间体量…" },
-  { at: 32, label: "扩写候选选题…" },
-  { at: 54, label: "按匹配度打分…" },
-  { at: 74, label: "筛可实现与区分度…" },
-  { at: 90, label: "收束可开工名单…" },
+  { at: 22, label: "对齐时间体量…" },
+  { at: 48, label: "先起草首批选题…" },
+  { at: 78, label: "马上可以先看…" },
 ] as const;
 
 type Props = {
@@ -135,9 +133,9 @@ export function Quiz({ onComplete, busy }: Props) {
         </div>
         <LoadingProgress
           active
-          durationMs={30000}
+          durationMs={12000}
           steps={GENERATE_STEPS}
-          hint="通常需要二十到三十秒，写完自动跳转结果"
+          hint="通常几秒到十几秒先出第一批，随后自动补全"
         />
       </section>
     );

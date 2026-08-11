@@ -13,6 +13,7 @@ import {
 } from "@/lib/polish";
 import type {
   GenerateResponse,
+  GenerateStreamEvent,
   Idea,
   PolishCoverage,
   PolishSource,
@@ -43,6 +44,8 @@ export default function HomePage() {
   const [round, setRound] = useState(1);
   const [total, setTotal] = useState(0);
   const [busy, setBusy] = useState(false);
+  /** 首批已展示，正在流式补全 */
+  const [filling, setFilling] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [polishSession, setPolishSession] = useState<PolishSession | null>(
     null,
@@ -51,9 +54,17 @@ export default function HomePage() {
   useEffect(() => {
     fetch("/api/stats")
       .then((r) => r.json())
-      .then((data: { totalGenerations?: number }) => {
-        setTotal(Number(data.totalGenerations ?? 0));
-      })
+      .then(
+        (data: {
+          totalGenerations?: number;
+          region?: string | null;
+        }) => {
+          setTotal(Number(data.totalGenerations ?? 0));
+          if (data.region) {
+            console.info("[muse-lab] vercel region", data.region);
+          }
+        },
+      )
       .catch(() => undefined);
   }, []);
 
@@ -93,7 +104,10 @@ export default function HomePage() {
     feedback?: string,
   ) {
     setBusy(true);
+    setFilling(false);
     setError(null);
+    // 再生成时清空，进入等待态；首轮本来就是空的
+    setIdeas([]);
     try {
       const res = await fetch("/api/generate", {
         method: "POST",
@@ -102,16 +116,83 @@ export default function HomePage() {
           answers: nextAnswers,
           round: nextRound,
           feedback,
+          stream: true,
         }),
       });
-      const data = (await res.json()) as GenerateResponse & { error?: string };
+
+      const contentType = res.headers.get("content-type") || "";
       if (!res.ok) {
+        const data = (await res.json().catch(() => ({}))) as {
+          error?: string;
+        };
         throw new Error(data.error || "生成失败");
       }
-      setIdeas(data.ideas);
-      setTotal(data.totalGenerations);
-      setRound(nextRound);
-      setPhase("results");
+
+      // 兼容非流式 JSON（旧部署 / stream:false）
+      if (contentType.includes("application/json")) {
+        const data = (await res.json()) as GenerateResponse & {
+          error?: string;
+        };
+        setIdeas(data.ideas);
+        setTotal(data.totalGenerations);
+        setRound(nextRound);
+        setPhase("results");
+        setFilling(false);
+        return;
+      }
+
+      if (!res.body) {
+        throw new Error("生成失败");
+      }
+
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = "";
+      let sawIdeas = false;
+
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        const lines = buffer.split("\n");
+        buffer = lines.pop() ?? "";
+
+        for (const line of lines) {
+          const trimmed = line.trim();
+          if (!trimmed) continue;
+          const event = JSON.parse(trimmed) as GenerateStreamEvent;
+          if (event.type === "error") {
+            throw new Error(event.error || "生成失败");
+          }
+          if (event.type === "partial") {
+            sawIdeas = true;
+            setIdeas(event.ideas);
+            setTotal(event.totalGenerations);
+            setRound(nextRound);
+            setPhase("results");
+            setBusy(false);
+            setFilling(true);
+            if (event.region) {
+              console.info("[muse-lab] vercel region", event.region);
+            }
+          } else if (event.type === "final") {
+            sawIdeas = true;
+            setIdeas(event.ideas);
+            setTotal(event.totalGenerations);
+            setRound(nextRound);
+            setPhase("results");
+            setFilling(false);
+            setBusy(false);
+            if (event.region) {
+              console.info("[muse-lab] vercel region", event.region);
+            }
+          }
+        }
+      }
+
+      if (!sawIdeas) {
+        throw new Error("生成失败，请稍后再试");
+      }
     } catch (e) {
       const raw = e instanceof Error ? e.message : "生成失败";
       const message =
@@ -119,6 +200,7 @@ export default function HomePage() {
           ? "生成请求中断了（多半是超时或网络）。请再试一次；若反复失败，稍后再来。"
           : raw;
       setError(message);
+      setFilling(false);
     } finally {
       setBusy(false);
     }
@@ -216,6 +298,7 @@ export default function HomePage() {
                 ideas={ideas}
                 answers={answers}
                 busy={busy}
+                filling={filling}
                 error={error}
                 onRestart={() => {
                   setPhase("quiz");
@@ -223,6 +306,7 @@ export default function HomePage() {
                   setIdeas([]);
                   setRound(1);
                   setError(null);
+                  setFilling(false);
                 }}
                 onRegenerate={async (feedback) => {
                   await generate(answers, round + 1, feedback);
@@ -259,7 +343,18 @@ export default function HomePage() {
         <footer className="surface-dark mt-auto">
           <div className="page-shell flex h-20 items-center md:h-24">
             <p className="label-micro text-[color:var(--color-muted)]">
-              © 2026 Chen WANG
+              <a
+                href="https://waterspeaker.github.io/AboutMe/"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="transition-colors hover:text-[color:var(--color-ink)]"
+              >
+                © 2026 Chen WANG
+                <span aria-hidden="true" className="mx-2">
+                  ·
+                </span>
+                关于我
+              </a>
             </p>
           </div>
         </footer>

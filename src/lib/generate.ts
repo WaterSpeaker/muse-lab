@@ -32,6 +32,7 @@ import { buildTemplateBatch, buildTemplateIdea } from "./templates";
 import { timeLabel } from "./quiz";
 import {
   IDEA_CANDIDATE_COUNT,
+  IDEA_FAST_COUNT,
   IDEA_PRESENT_MAX,
   type GenerateRequest,
   type Idea,
@@ -52,6 +53,12 @@ const POLISH_LLM_TIMEOUT_MS = 12_000;
 const GENERATE_LLM_TIMEOUT_MS = 40_000;
 const REVIEW_LLM_TIMEOUT_MS = 25_000;
 const PRD_LLM_TIMEOUT_MS = 35_000;
+
+/** 默认跳过同步 LLM 评审（省一整轮）；设 IDEA_LLM_REVIEW=1 可重新打开 */
+function useLlmReview(): boolean {
+  const v = process.env.IDEA_LLM_REVIEW?.trim().toLowerCase();
+  return v === "1" || v === "true" || v === "yes";
+}
 
 function getClient(options?: {
   timeoutMs?: number;
@@ -97,7 +104,8 @@ async function generateLlmIdeas(
   const completion = await client.chat.completions.create({
     model,
     temperature: 0.95,
-    max_tokens: 2800,
+    // 首包 2 条压短；满批也比旧版 2800 更克制
+    max_tokens: count <= IDEA_FAST_COUNT ? 900 : 1800,
     messages: [
       { role: "system", content: buildSystemPrompt() },
       {
@@ -154,20 +162,20 @@ function mockIdeas(req: GenerateRequest, count: number): Idea[] {
 
 async function generateCandidateIdeas(
   req: GenerateRequest,
+  count: number = IDEA_CANDIDATE_COUNT,
+  avoidTitles?: string[],
 ): Promise<Idea[]> {
   const { answers, feedback } = req;
-  const total = IDEA_CANDIDATE_COUNT;
 
   if (!process.env.OPENAI_API_KEY) {
-    return mockIdeas(req, total);
+    return mockIdeas(req, count);
   }
 
   try {
-    // 全量走 LLM；数量不够也宁缺毋滥，不再用模板灌水
-    return await generateLlmIdeas(answers, total, feedback);
+    return await generateLlmIdeas(answers, count, feedback, avoidTitles);
   } catch (err) {
     console.warn("选题 LLM 失败，回退模板", err);
-    return mockIdeas(req, total);
+    return mockIdeas(req, count);
   }
 }
 
@@ -223,23 +231,81 @@ async function reviewAndSelect(
   const cleaned = sanitizeIdeasForReview(candidates, answers.focus);
 
   let scores: IdeaScore[];
-  if (!process.env.OPENAI_API_KEY) {
-    scores = heuristicScoreIdeas(cleaned, answers.focus, answers.helpWith);
-  } else {
+  // 默认启发式，省掉同步评审那一轮 LLM
+  if (useLlmReview() && process.env.OPENAI_API_KEY) {
     try {
       scores = await scoreIdeasWithLlm(answers, cleaned);
     } catch (err) {
       console.warn("选题评审失败，回退启发式评分", err);
       scores = heuristicScoreIdeas(cleaned, answers.focus, answers.helpWith);
     }
+  } else {
+    scores = heuristicScoreIdeas(cleaned, answers.focus, answers.helpWith);
   }
 
   return selectPresentIdeas(cleaned, scores, IDEA_PRESENT_MAX);
 }
 
 export async function generateIdeas(req: GenerateRequest): Promise<Idea[]> {
-  const candidates = await generateCandidateIdeas(req);
+  const candidates = await generateCandidateIdeas(req, IDEA_CANDIDATE_COUNT);
   return reviewAndSelect(req.answers, candidates);
+}
+
+/**
+ * 流式生成：先尽快产出首批，再补全候选并重筛最终名单。
+ * 第二段失败时保留首批，避免用户白等。
+ */
+export async function* streamGenerateIdeas(
+  req: GenerateRequest,
+): AsyncGenerator<{ phase: "partial" | "final"; ideas: Idea[] }> {
+  const { answers } = req;
+
+  // 无 key：一次 mock，仍分两帧，前端路径统一
+  if (!process.env.OPENAI_API_KEY) {
+    const all = await generateIdeas(req);
+    yield {
+      phase: "partial",
+      ideas: all.slice(0, Math.min(IDEA_FAST_COUNT, all.length)),
+    };
+    yield { phase: "final", ideas: all };
+    return;
+  }
+
+  let firstPresented: Idea[] = [];
+  let firstRaw: Idea[] = [];
+
+  try {
+    firstRaw = await generateCandidateIdeas(req, IDEA_FAST_COUNT);
+    firstPresented = await reviewAndSelect(answers, firstRaw);
+    yield { phase: "partial", ideas: firstPresented };
+  } catch (err) {
+    console.warn("首包生成失败，整批回退", err);
+    const fallback = await generateIdeas(req);
+    yield {
+      phase: "partial",
+      ideas: fallback.slice(0, Math.min(IDEA_FAST_COUNT, fallback.length)),
+    };
+    yield { phase: "final", ideas: fallback };
+    return;
+  }
+
+  try {
+    const restCount = Math.max(IDEA_CANDIDATE_COUNT - firstRaw.length, 3);
+    const more = await generateCandidateIdeas(
+      req,
+      restCount,
+      firstRaw.map((i) => i.title),
+    );
+    const merged = [...firstRaw, ...more];
+    const finalIdeas = await reviewAndSelect(answers, merged);
+    yield {
+      phase: "final",
+      ideas: finalIdeas.length > 0 ? finalIdeas : firstPresented,
+    };
+  } catch (err) {
+    console.warn("补全生成失败，保留首批", err);
+    yield { phase: "final", ideas: firstPresented };
+  }
 }
 
 function mockMiniPrd(req: PrdRequest): MiniPrd {

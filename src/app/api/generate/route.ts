@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { generateIdeas } from "@/lib/generate";
+import { generateIdeas, streamGenerateIdeas } from "@/lib/generate";
 import { validateAnswers } from "@/lib/quiz";
 import {
   bumpMemoryTotal,
@@ -8,10 +8,10 @@ import {
   getRedis,
   getTotalGenerations,
 } from "@/lib/redis";
-import type { GenerateRequest } from "@/lib/types";
+import type { GenerateRequest, GenerateStreamEvent } from "@/lib/types";
 
 export const runtime = "nodejs";
-/** 两轮 LLM（选题 + 评审）需要更长时间；默认 10s 会被网关掐掉 → 前端 Failed to fetch */
+/** 两段生成仍可能超过默认 10s */
 export const maxDuration = 60;
 /** 靠近 DeepSeek：美东默认区延迟高，容易超时后整批掉进模板 */
 export const preferredRegion = ["hkg1", "sin1"];
@@ -20,6 +20,17 @@ function clientIp(req: NextRequest): string {
   const forwarded = req.headers.get("x-forwarded-for");
   if (forwarded) return forwarded.split(",")[0]?.trim() || "unknown";
   return req.headers.get("x-real-ip") || "unknown";
+}
+
+function regionInfo() {
+  return process.env.VERCEL_REGION ?? null;
+}
+
+async function bumpTotal(): Promise<number> {
+  if (getRedis()) {
+    return getTotalGenerations();
+  }
+  return bumpMemoryTotal();
 }
 
 export async function POST(req: NextRequest) {
@@ -39,20 +50,73 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: quota.message }, { status: 429 });
     }
 
-    const ideas = await generateIdeas({
-      answers: body.answers,
-      feedback: body.feedback,
-      round: body.round,
-    });
+    const region = regionInfo();
+    const useStream = body.stream !== false;
 
-    let totalGenerations = 0;
-    if (getRedis()) {
-      totalGenerations = await getTotalGenerations();
-    } else {
-      totalGenerations = bumpMemoryTotal();
+    if (!useStream) {
+      const ideas = await generateIdeas({
+        answers: body.answers,
+        feedback: body.feedback,
+        round: body.round,
+      });
+      const totalGenerations = await bumpTotal();
+      return NextResponse.json({ ideas, totalGenerations, region });
     }
 
-    return NextResponse.json({ ideas, totalGenerations });
+    const encoder = new TextEncoder();
+    const stream = new ReadableStream<Uint8Array>({
+      async start(controller) {
+        const send = (event: GenerateStreamEvent) => {
+          controller.enqueue(encoder.encode(`${JSON.stringify(event)}\n`));
+        };
+
+        try {
+          let totalGenerations = 0;
+          let bumped = false;
+
+          for await (const chunk of streamGenerateIdeas({
+            answers: body.answers,
+            feedback: body.feedback,
+            round: body.round,
+          })) {
+            if (!bumped) {
+              totalGenerations = await bumpTotal();
+              bumped = true;
+            }
+            send({
+              type: chunk.phase,
+              ideas: chunk.ideas,
+              totalGenerations,
+              region,
+            });
+          }
+
+          if (!bumped) {
+            totalGenerations = await bumpTotal();
+            send({
+              type: "final",
+              ideas: [],
+              totalGenerations,
+              region,
+            });
+          }
+        } catch (error) {
+          console.error(error);
+          const message =
+            error instanceof Error ? error.message : "生成失败，请稍后再试";
+          send({ type: "error", error: message });
+        } finally {
+          controller.close();
+        }
+      },
+    });
+
+    return new Response(stream, {
+      headers: {
+        "Content-Type": "application/x-ndjson; charset=utf-8",
+        "Cache-Control": "no-store",
+      },
+    });
   } catch (error) {
     console.error(error);
     const message =
@@ -63,5 +127,9 @@ export async function POST(req: NextRequest) {
 
 export async function GET() {
   const total = getRedis() ? await getTotalGenerations() : getMemoryTotal();
-  return NextResponse.json({ totalGenerations: total });
+  return NextResponse.json({
+    totalGenerations: total,
+    region: regionInfo(),
+    preferredRegion: ["hkg1", "sin1"],
+  });
 }
