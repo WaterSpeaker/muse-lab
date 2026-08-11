@@ -55,7 +55,7 @@ const REVIEW_LLM_TIMEOUT_MS = 25_000;
 const PRD_LLM_TIMEOUT_MS = 35_000;
 
 /** 默认跳过同步 LLM 评审（省一整轮）；设 IDEA_LLM_REVIEW=1 可重新打开 */
-function useLlmReview(): boolean {
+function llmReviewEnabled(): boolean {
   const v = process.env.IDEA_LLM_REVIEW?.trim().toLowerCase();
   return v === "1" || v === "true" || v === "yes";
 }
@@ -232,7 +232,7 @@ async function reviewAndSelect(
 
   let scores: IdeaScore[];
   // 默认启发式，省掉同步评审那一轮 LLM
-  if (useLlmReview() && process.env.OPENAI_API_KEY) {
+  if (llmReviewEnabled() && process.env.OPENAI_API_KEY) {
     try {
       scores = await scoreIdeasWithLlm(answers, cleaned);
     } catch (err) {
